@@ -2137,7 +2137,10 @@ class HudApp {
         if (!name || name === 'off' || name !== this.activeName) return false;
         let layout;
         try { layout = this.layouts.load(name); } catch (e) { return false; }
-        const keepStrip = this.setting('keepStrip') === true;
+        // 0.26.3: always on. With the strip widgets drawn, the theme's strip row (x 0..1380, y 660..720) sits over BMW's
+        // seat-belt light and its gear letter and BMW answers with black boxes; toggling the setting while a theme ran
+        // was what showed them on a G20. The setting is kept in the list but no longer read.
+        const keepStrip = true;
         const next = layout.widgets.filter((w) => !(w.toggle && !this._toggleOn(w.toggle)) && !(w.themes && w.themes.indexOf(this.themeName) < 0)
             && !(keepStrip && w.stripRow));
         const inLayout = new Set(layout.widgets.map((w) => w.id));
@@ -2181,6 +2184,19 @@ class HudApp {
     }
 
     _rebuild() {
+        // 0.26.2: while "off" is chosen the connections to cluster-render are let go (see _park), so BMW's own cluster
+        // is the only thing drawn and nothing of ours stays registered; a pick other than "off" connects again, and the
+        // 'ready' handler then calls us for the build
+        if (this.parked) {
+            let want = 'off';
+            try { want = this._chosenName(); } catch (e) { want = 'off'; }
+            if (want === 'off') return;
+            this.parked = false;
+            clearTimeout(this.parkT); this.parkT = null;
+            this.log.info('leaving off: connecting to cluster-render again');
+            this.clients.forEach((c) => c.connect());
+            return;
+        }
         // never inside itself: a rebuild asked for while one runs (the Waze map coming as _wazeWant runs mid-rebuild,
         // Nov 24 2026: the nested one dropped nothing yet made, the outer then made its layers too, 32 layers for 16)
         // runs once the current one ends
@@ -2191,6 +2207,27 @@ class HudApp {
             do { this.rebuildAgain = false; this._guard('rebuild', () => this._rebuildInner()); } while (this.rebuildAgain && ++n < 3);
         } finally { this.rebuilding = false; }
         this._status();
+    }
+
+    /**
+     * 0.26.2: "off" chosen by the driver (not a pause for the car being off, another app's claim or a yielded screen):
+     * after the layers are dropped the connections to cluster-render are closed too, as an uninstall would. On the
+     * car (G20, 0.26.x) BMW's two black boxes stayed on the cluster after switching back to BMW's own one until the
+     * app was removed, i.e. until its connections closed.
+     */
+    _park() {
+        let chosen = null;
+        try { chosen = this._chosenName(); } catch (e) { chosen = null; }
+        if (chosen !== 'off' || this.screen.yielded || this.claimBy) return;
+        clearTimeout(this.parkT);
+        this.parkT = setTimeout(() => this._guard('park', () => {
+            this.parkT = null;
+            if (this.activeName !== 'off') return;
+            this._layerRefs().forEach((r) => r.c.drop(r.ref));
+            this.clients.forEach((c) => c.close());
+            this.parked = true;
+            this.log.info('off: connections to cluster-render closed (BMW\'s own ' + (this.target === 'panel' ? 'cluster' : 'HUD') + ' only)');
+        }), 800);
     }
 
     _rebuildInner() {
@@ -2217,6 +2254,7 @@ class HudApp {
             this._wazeWant();
             this.problem = null; this.layoutTheme = null; this.needsBoost = false; this.needsIntake = false; this.needsHv = false; this.needsFuel = false;
             this.log.info('off: nothing drawn, BMW\'s own ' + (this.target === 'panel' ? 'cluster' : 'HUD') + ' shows');
+            this._park();
             return;
         }
         let layout;

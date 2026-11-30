@@ -2,6 +2,11 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Nov 30 2026
+
+- **Cluster Themes 0.26.3:** BMW's bottom strip is always left clear ("Leave BMW's bottom strip clear" is no longer read), so the theme's strip row never covers BMW's seat-belt light or gear letter. Not yet tested on a car.
+- **Cluster Themes 0.26.2:** picking "off" (BMW's own cluster) now also closes the connections to cluster-render, as removing the app did. On a G20 the two black boxes stayed on the cluster after switching back to BMW's own one until the app was uninstalled. Picking a theme again reconnects. Not yet tested on a car.
+
 ## Nov 20 2026
 
 - **Cluster Themes 0.19.2, HUD Widgets 0.15.2:**
